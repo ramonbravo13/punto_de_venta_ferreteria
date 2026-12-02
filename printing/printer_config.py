@@ -1,7 +1,8 @@
 import json
 import os
+import app_paths
 
-CONFIG_FILE = "printer_config.json"
+CONFIG_FILE = app_paths.get_printer_config_path()
 
 class PrinterConfig:
     def __init__(self):
@@ -26,7 +27,7 @@ class PrinterConfig:
                 with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
                     data = json.load(f)
                     self._raw_data = data.copy()
-                    self.printer_name = data.get("printer_name", self.printer_name)
+                    self.printer_name = data.get("label_printer_name") or data.get("printer_name", self.printer_name)
                     self.connection_type = data.get("connection_type", self.connection_type)
                     self.label_width_mm = data.get("label_width_mm", self.label_width_mm)
                     self.label_height_mm = data.get("label_height_mm", self.label_height_mm)
@@ -41,9 +42,17 @@ class PrinterConfig:
                 print(f"Error loading printer config: {e}")
 
     def save(self):
-        data = getattr(self, '_raw_data', {})
+        data = dict(getattr(self, '_raw_data', {}))
+        if os.path.exists(CONFIG_FILE):
+            try:
+                with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+                    disk_data = json.load(f)
+                    data.update(disk_data)
+            except Exception:
+                pass
         data.update({
-            "printer_name": self.printer_name,
+            "printer_name": data.get("ticket_printer_name") or self.printer_name,
+            "label_printer_name": self.printer_name,
             "connection_type": self.connection_type,
             "label_width_mm": self.label_width_mm,
             "label_height_mm": self.label_height_mm,
@@ -55,6 +64,7 @@ class PrinterConfig:
             "com_port": self.com_port,
             "baud_rate": self.baud_rate
         })
+        self._raw_data = data.copy()
         try:
             with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
                 json.dump(data, f, indent=4)

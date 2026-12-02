@@ -12,10 +12,15 @@ __pycache__/
 
 # Bases de datos y datos locales (evita subir datos reales o de pruebas)
 *.db
+*.db-wal
+*.db-shm
 *.sqlite3
+*.lock
 data/
+logs/
 pos.db
 provision.db
+app_preferences.json
 
 # Carpetas de construcción / compilación de PyInstaller
 build/

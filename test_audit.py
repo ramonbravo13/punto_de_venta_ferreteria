@@ -126,8 +126,7 @@ def run_audit():
     print("[OK] Venta descont correctamente el stock (de 10 a 7).")
     
     print("\n>>> AUDITORIA COMPLETADA SIN ERRORES <<<")
-    
-    db.conn.close()
 
 if __name__ == "__main__":
     run_audit()
+

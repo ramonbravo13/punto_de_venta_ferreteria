@@ -1,10 +1,12 @@
 import os
+import uuid
+import app_paths
 from PIL import Image
 import matplotlib.pyplot as plt
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 import matplotlib
-matplotlib.use('Qt5Agg')
+matplotlib.use('QtAgg')
 
 class BusinessLogic:
     """
@@ -12,18 +14,25 @@ class BusinessLogic:
     """
     
     @staticmethod
-    def resize_product_image(image_path, output_folder="data/images"):
+    def resize_product_image(image_path, output_folder=None, sku_prefix=""):
         """
-        Redimensiona una imagen a 128x128px para optimizar memoria.
+        Redimensiona una imagen a 128x128px para optimizar memoria y asigna un nombre único
+        para evitar colisiones o sobrescrituras entre productos distintos (AUD-INV-01).
         """
         if not image_path or not os.path.exists(image_path):
             return None
+
+        if output_folder is None:
+            output_folder = app_paths.get_images_dir()
         
         if not os.path.exists(output_folder):
             os.makedirs(output_folder)
             
         try:
-            filename = os.path.basename(image_path)
+            base_name = os.path.basename(image_path)
+            safe_prefix = "".join(c for c in str(sku_prefix) if c.isalnum() or c in ("-", "_"))
+            unique_tag = uuid.uuid4().hex[:8]
+            filename = f"{safe_prefix}_{unique_tag}_{base_name}" if safe_prefix else f"{unique_tag}_{base_name}"
             output_path = os.path.join(output_folder, filename)
             
             with Image.open(image_path) as img:
@@ -74,22 +83,43 @@ class BusinessLogic:
         return total_sales
 
 class MplCanvas(FigureCanvas):
-    """Lienzo para renderizar gráficas de Matplotlib en PyQt6."""
+    """Lienzo para renderizar gráficas de Matplotlib en PyQt6 con soporte para Modo Claro y Modo Oscuro."""
     def __init__(self, parent=None, width=5, height=4, dpi=100):
-        # Configuración de estética para modo oscuro
-        plt.style.use('dark_background')
         fig = Figure(figsize=(width, height), dpi=dpi)
         fig.patch.set_alpha(0) # Fondo transparente
         self.axes = fig.add_subplot(111)
-        self.axes.set_facecolor('#1E293B')
         super().__init__(fig)
         self.setParent(parent)
+        self._apply_theme_colors()
+
+    def _get_theme_palette(self):
+        import ui_components as ui
+        is_light = (ui.get_current_theme() == "light")
+        if is_light:
+            return {
+                "face": "#FFFFFF",
+                "title": "#0F172A",
+                "tick": "#475569",
+                "spine": "#CBD5E1"
+            }
+        return {
+            "face": "#1E293B",
+            "title": "#F8FAFC",
+            "tick": "#94A3B8",
+            "spine": "#334155"
+        }
+
+    def _apply_theme_colors(self):
+        pal = self._get_theme_palette()
+        self.axes.set_facecolor(pal["face"])
+        return pal
 
     def plot_sales(self, data):
         """Grafica las ventas: data es lista de (fecha, total)."""
         self.axes.clear()
+        pal = self._apply_theme_colors()
         if not data:
-            self.axes.text(0.5, 0.5, 'Sin datos', ha='center', va='center')
+            self.axes.text(0.5, 0.5, 'Sin datos', ha='center', va='center', color=pal["tick"])
             self.draw()
             return
             
@@ -98,12 +128,12 @@ class MplCanvas(FigureCanvas):
         
         self.axes.plot(dates, totals, color='#0EA5E9', marker='o', linewidth=2)
         self.axes.fill_between(dates, totals, color='#0EA5E9', alpha=0.2)
-        self.axes.set_title("Ventas Diarias (Últimos 7 días)", color='#F8FAFC', pad=15)
-        self.axes.tick_params(axis='x', rotation=45, colors='#94A3B8', labelsize=8)
-        self.axes.tick_params(axis='y', colors='#94A3B8')
+        self.axes.set_title("Ventas Diarias (Últimos 7 días)", color=pal["title"], pad=15)
+        self.axes.tick_params(axis='x', rotation=45, colors=pal["tick"], labelsize=8)
+        self.axes.tick_params(axis='y', colors=pal["tick"])
         
         for spine in self.axes.spines.values():
-            spine.set_color('#334155')
+            spine.set_color(pal["spine"])
             
         self.figure.tight_layout()
         self.draw()
@@ -111,26 +141,25 @@ class MplCanvas(FigureCanvas):
     def plot_investment_vs_profit(self, investment, profit):
         """Grafica comparativa de Inversión vs Ganancia Neta."""
         self.axes.clear()
+        pal = self._apply_theme_colors()
         
         labels = ['Inversión', 'Ganancia Neta']
         values = [investment, profit]
         colors = ['#0EA5E9', '#10B981'] # Azul y Verde
         
         bars = self.axes.bar(labels, values, color=colors, width=0.5)
-        self.axes.set_title("Inversión vs Ganancia", color='#F8FAFC', pad=15)
-        self.axes.tick_params(axis='y', colors='#94A3B8')
-        self.axes.tick_params(axis='x', colors='#F8FAFC', labelsize=10)
+        self.axes.set_title("Inversión vs Ganancia", color=pal["title"], pad=15)
+        self.axes.tick_params(axis='y', colors=pal["tick"])
+        self.axes.tick_params(axis='x', colors=pal["title"], labelsize=10)
         
-        # Ocultar bordes innecesarios
         for spine in self.axes.spines.values():
-            spine.set_color('#334155')
+            spine.set_color(pal["spine"])
             
-        # Añadir las etiquetas de valor arriba de cada barra
         max_val = max(values) if max(values) > 0 else 1
         for bar in bars:
             height = bar.get_height()
             self.axes.text(bar.get_x() + bar.get_width()/2., height + (max_val*0.02),
-                    f'${height:,.0f}', ha='center', va='bottom', color='#F8FAFC', fontweight='bold')
+                    f'${height:,.0f}', ha='center', va='bottom', color=pal["title"], fontweight='bold')
             
         self.figure.tight_layout()
         self.draw()
@@ -138,21 +167,22 @@ class MplCanvas(FigureCanvas):
     def plot_bar_chart(self, data, title="Top Productos"):
         """Grafica barras horizontales: data es lista de (nombre, cantidad)."""
         self.axes.clear()
+        pal = self._apply_theme_colors()
         if not data:
-            self.axes.text(0.5, 0.5, 'Sin datos', ha='center', va='center')
+            self.axes.text(0.5, 0.5, 'Sin datos', ha='center', va='center', color=pal["tick"])
             self.draw()
             return
             
-        names = [d[0] for d in data][::-1] # Invertir para que el mejor esté arriba
+        names = [d[0] for d in data][::-1]
         values = [d[1] for d in data][::-1]
         
         self.axes.barh(names, values, color='#10B981')
-        self.axes.set_title(title, color='#F8FAFC', pad=15)
-        self.axes.tick_params(axis='x', colors='#94A3B8')
-        self.axes.tick_params(axis='y', colors='#94A3B8')
+        self.axes.set_title(title, color=pal["title"], pad=15)
+        self.axes.tick_params(axis='x', colors=pal["tick"])
+        self.axes.tick_params(axis='y', colors=pal["tick"])
         
         for spine in self.axes.spines.values():
-            spine.set_color('#334155')
+            spine.set_color(pal["spine"])
             
         self.figure.tight_layout()
         self.draw()
@@ -160,26 +190,26 @@ class MplCanvas(FigureCanvas):
     def plot_income_vs_expenses(self, income, expenses):
         """Gráfica de barras comparativa de Ingresos vs Egresos."""
         self.axes.clear()
+        pal = self._apply_theme_colors()
         labels = ['Ingresos (Ventas)', 'Egresos (Compras + Gastos)']
         values = [income, expenses]
-        colors = ['#10B981', '#EF4444'] # Verde para ingresos, Rojo para egresos
+        colors = ['#10B981', '#EF4444']
         
         bars = self.axes.bar(labels, values, color=colors)
-        self.axes.set_title("Balance General (Ingresos vs Egresos)", color='#F8FAFC', pad=15)
-        self.axes.tick_params(axis='y', colors='#94A3B8')
-        self.axes.tick_params(axis='x', colors='#F8FAFC')
+        self.axes.set_title("Balance General (Ingresos vs Egresos)", color=pal["title"], pad=15)
+        self.axes.tick_params(axis='y', colors=pal["tick"])
+        self.axes.tick_params(axis='x', colors=pal["title"])
         
-        # Añadir etiquetas de valor encima de las barras
         for bar in bars:
             height = bar.get_height()
             self.axes.annotate(f'${height:,.0f}',
                 xy=(bar.get_x() + bar.get_width() / 2, height),
-                xytext=(0, 3), # 3 points vertical offset
+                xytext=(0, 3),
                 textcoords="offset points",
-                ha='center', va='bottom', color='#F8FAFC', fontsize=9, fontweight='bold')
+                ha='center', va='bottom', color=pal["title"], fontsize=9, fontweight='bold')
         
         for spine in self.axes.spines.values():
-            spine.set_color('#334155')
+            spine.set_color(pal["spine"])
             
         self.figure.tight_layout()
         self.draw()
@@ -187,8 +217,9 @@ class MplCanvas(FigureCanvas):
     def plot_profit_history(self, data):
         """Grafica el historial de ganancias mensuales."""
         self.axes.clear()
+        pal = self._apply_theme_colors()
         if not data:
-            self.axes.text(0.5, 0.5, 'Sin datos', ha='center', va='center')
+            self.axes.text(0.5, 0.5, 'Sin datos', ha='center', va='center', color=pal["tick"])
             self.draw()
             return
             
@@ -197,12 +228,12 @@ class MplCanvas(FigureCanvas):
         
         self.axes.plot(months, profits, color='#8B5CF6', marker='s', linewidth=2)
         self.axes.fill_between(months, profits, color='#8B5CF6', alpha=0.1)
-        self.axes.set_title("Ganancias por Mes", color='#F8FAFC', pad=15)
-        self.axes.tick_params(axis='x', rotation=30, colors='#94A3B8', labelsize=8)
-        self.axes.tick_params(axis='y', colors='#94A3B8')
+        self.axes.set_title("Ganancias por Mes", color=pal["title"], pad=15)
+        self.axes.tick_params(axis='x', rotation=30, colors=pal["tick"], labelsize=8)
+        self.axes.tick_params(axis='y', colors=pal["tick"])
         
         for spine in self.axes.spines.values():
-            spine.set_color('#334155')
+            spine.set_color(pal["spine"])
             
         self.figure.tight_layout()
         self.draw()
